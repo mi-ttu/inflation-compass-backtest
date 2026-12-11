@@ -145,19 +145,15 @@ and is flagged "not final". The email calls out a **CHANGE** when the two cards
 differ. Sent as rich
 HTML with a plain-text fallback.
 
-The allocation both emails recommend uses the **2-day regime confirmation rule**
-(the same rule as the dashboard's "Hybrid, Daily, 2-day confirm" series, reused from
-`simulate_hybrid_qld_goldilocks_xle_reflation_daily_signal_confirm2.py`): the holding
-changes only after the same new regime shows on two consecutive closes, which removes
-the 1-2 day flips around a threshold (about 4.5 a year in the plain daily rules; the
-backtest drops holdings of 2 days or less to about 1 a year at the same CAGR). When
-today's raw signal disagrees with the confirmed allocation, the email says so ("pending
-confirmation") and the decision matrix's NOW row shows the raw signal. This is a
-tested variant, not part of Varadi's published rules. The dashboard's
-"Current Recommended Allocation" banner follows the same confirmed signal on the Original
-view and labels it "2-day confirmed" (the Enhanced view has no confirmed variant, so its
-banner is labelled "unconfirmed"); the plain "Hybrid, Daily" chart series stays the
-unconfirmed daily signal, alongside its "2-day confirm" counterpart.
+The allocation the emails recommend is the plain **Hybrid (QLD/XLE) Daily** signal,
+the dashboard's "Hybrid, Daily" series, with **no confirmation rule**: a new regime
+takes effect after a single close. The dashboard's "Current Recommended Allocation"
+banner follows the same signal. From October to December 2026 the emails used a 2-day
+regime confirmation rule instead (the holding changed only after the same new regime
+showed on two consecutive closes). It was dropped on 2026-12-11 because it trailed the
+plain daily signal in live tracking (-13.1% vs -6.9% from 2026-10-01). The rule stays on
+the dashboard as the dashed "Hybrid, Daily, 2-day confirm" comparison series, and
+`live_preview.LIVE_CONFIRM_DAYS = 2` turns it back on for the emails.
 
 If FRED (the 5-year breakeven source) is down or delayed, both emails show a red **stale data
 warning** at the top: the breakeven's last publication date, how many trading sessions ago that

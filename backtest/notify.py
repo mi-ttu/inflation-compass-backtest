@@ -117,11 +117,11 @@ def _signal_inputs_text(preview_info: dict) -> str:
 
 
 def _pending_text(rec: dict) -> str:
-    """One line about the 2-day confirmation rule, only when it is holding the
+    """One line about the confirmation rule, only when it is holding the
     allocation back from today's raw signal."""
     if not rec.get("pending"):
         return ""
-    return (f"PENDING: today's raw signal reads {rec['rawHolding']}, but the 2-day confirmation rule keeps "
+    return (f"PENDING: today's raw signal reads {rec['rawHolding']}, but the {_confirm_days()}-day confirmation rule keeps "
             f"{rec['holding']} until that regime shows on a second consecutive close. If the next close reads "
             f"{rec['rawHolding']} again, the allocation changes to {rec['rawHolding']}.")
 
@@ -153,8 +153,34 @@ def _stale_html(rec: dict) -> str:
             f'<b>{head.title()}:</b> {rest}</div>')
 
 
-RULE_NOTE = ("2-day confirmation rule: the allocation changes only after the same new regime shows on two "
-             "consecutive closes, which filters out 1-2 day flips around a threshold.")
+def _confirm_days() -> int:
+    from live_preview import LIVE_CONFIRM_DAYS  # lazy: live_preview -> refresh_chart -> notify
+    return LIVE_CONFIRM_DAYS
+
+
+def rule_note() -> str:
+    """How the recommended allocation follows the signal (live_preview.LIVE_CONFIRM_DAYS)."""
+    k = _confirm_days()
+    if k > 1:
+        return (f"{k}-day confirmation rule: the allocation changes only after the same new regime shows on {k} "
+                "consecutive closes, which filters out 1-2 day flips around a threshold.")
+    return ("No confirmation rule: the allocation follows each close's signal, so a new regime takes effect "
+            "the next session.")
+
+
+def _variant_name() -> str:
+    k = _confirm_days()
+    return f"Hybrid (QLD/XLE), Daily with {k}-day confirmation" if k > 1 else "Hybrid (QLD/XLE), Daily signal"
+
+
+def _rule_tag() -> str:
+    k = _confirm_days()
+    return f" &middot; {k}-day rule" if k > 1 else ""
+
+
+def _confirmed_note() -> str:
+    k = _confirm_days()
+    return f"the new regime has now shown on {k} consecutive closes" if k > 1 else ""
 
 
 SHORT_LABELS = {"XLE": "XLE", "QLD": "QLD", "XLU": "XLU", "XLP+IEF_5050": "XLP+IEF"}
@@ -230,7 +256,7 @@ def _matrix_text(history) -> list[str]:
            "  Sector:   are cyclical sectors beating defensive ones over the last 60 days?",
            "  Inflation is ON only when Level is True and Momentum or Sector is True; Growth then picks",
            "  between the two allocations on each side. (- = that signal doesn't matter in the row)",
-           "  The '<-- now' row is today's raw signal. " + RULE_NOTE,
+           "  The '<-- now' row is today's raw signal. " + rule_note(),
            "",
            "  Growth | Level | Moment | Sector | Inflation | Allocation"]
     for r in _matrix_rows():
@@ -280,7 +306,7 @@ def _matrix_html(history) -> str:
     <b>Sector</b> &mdash; are cyclical sectors beating defensive ones over the last 60 days?<br>
     Inflation is ON only when Level is True and Momentum or Sector is True. Growth then picks between the two
     allocations on each side. &mdash; means that signal doesn't matter in that row.<br>
-    The <b>NOW</b> row is today's raw signal. {RULE_NOTE}
+    The <b>NOW</b> row is today's raw signal. {rule_note()}
   </div>
   <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #dde1ea;border-radius:8px;border-collapse:separate;">
     <tr><th style="{th}">Growth</th><th style="{th}">Level</th><th style="{th}">Momentum</th><th style="{th}">Sector</th><th style="{th}">Inflation</th><th style="{th}text-align:left;">Allocation</th></tr>
@@ -347,8 +373,8 @@ def format_daily_status_text(preview: dict, charts: list[dict] | None = None) ->
         rec_line = f"Recommended allocation at today's close (already final): {_describe(rec)}"
 
     change_line = (
-        f"CHANGE: the signal moves from {current['holding']} to {rec['holding']} (takes effect next session). "
-        f"The new regime has now shown on two consecutive closes.\n\n"
+        f"CHANGE: the signal moves from {current['holding']} to {rec['holding']} (takes effect next session)."
+        + (f" {_confirmed_note().capitalize()}." if _confirmed_note() else "") + "\n\n"
         if changes else ""
     ) + (_pending_text(rec) + "\n\n" if rec.get("pending") else "")
     if preview.get("dataFinal") is False:
@@ -356,7 +382,7 @@ def format_daily_status_text(preview: dict, charts: list[dict] | None = None) ->
                         "still change.\n\n")
     body = (
         f"{_stale_block(rec)}"
-        f"Hybrid (QLD/XLE), Daily variant with 2-day regime confirmation.\n\n"
+        f"{_variant_name()}.\n\n"
         f"Current allocation (held today, decided at the close of {current['date']}): {_describe(current)}\n\n"
         f"{rec_line}\n\n"
         f"{change_line}"
@@ -397,11 +423,11 @@ def format_daily_status_html(preview: dict, charts: list[dict] | None = None) ->
     <b>Not final</b> &mdash; can still change before today's {rec['date']} close.<br>
     Quote inputs: <span style="font-family:{MONO_STACK};">{quotes}</span>
   </div>"""
-        rec_label = "Recommended at Today&rsquo;s Close &mdash; Live Preview &middot; 2-day rule"
+        rec_label = "Recommended at Today&rsquo;s Close &mdash; Live Preview" + _rule_tag()
         rec_sub = f"{REGIME_LABELS.get(rec['regime'], rec['regime'])} &mdash; live intraday preview, decided as-of now"
     else:
         rec_extra = ""
-        rec_label = "Recommended at Today&rsquo;s Close &mdash; Final &middot; 2-day rule"
+        rec_label = "Recommended at Today&rsquo;s Close &mdash; Final" + _rule_tag()
         rec_sub = f"{REGIME_LABELS.get(rec['regime'], rec['regime'])} &mdash; decided at the close of {rec['date']}"
     if preview.get("dataFinal") is False:
         rec_extra += f"""
@@ -411,7 +437,7 @@ def format_daily_status_html(preview: dict, charts: list[dict] | None = None) ->
     if rec.get("pending"):
         rec_extra += f"""
   <div style="{box}">
-    <b>Pending confirmation</b> &mdash; today's raw signal reads <b>{rec['rawHolding']}</b>, but the 2-day rule keeps
+    <b>Pending confirmation</b> &mdash; today's raw signal reads <b>{rec['rawHolding']}</b>, but the {_confirm_days()}-day rule keeps
     <b>{rec['holding']}</b> until that regime shows on a second consecutive close. If the next close reads
     {rec['rawHolding']} again, the allocation changes to {rec['rawHolding']}.
   </div>"""
@@ -425,14 +451,14 @@ def format_daily_status_html(preview: dict, charts: list[dict] | None = None) ->
     if changes:
         change_banner = f"""
   <div style="margin:0 24px;padding:10px 14px;background:#fff4e5;border:1px solid #f3c98b;border-radius:8px;font-size:13px;color:#7a4a00;font-family:{FONT_STACK};">
-    <b>Change:</b> the signal moves from <b>{current['holding']}</b> to <b>{rec['holding']}</b> (takes effect next session); the new regime has now shown on two consecutive closes.
+    <b>Change:</b> the signal moves from <b>{current['holding']}</b> to <b>{rec['holding']}</b> (takes effect next session){"; " + _confirmed_note() if _confirmed_note() else ""}.
   </div>"""
 
     return f"""
 <div style="max-width:600px;margin:0 auto;font-family:{FONT_STACK};color:#171a24;background:#ffffff;">
   <div style="padding:22px 24px 16px;border-bottom:2px solid #eef0f6;">
     <div style="font-size:19px;font-weight:700;">Inflation Compass Daily Status</div>
-    <div style="font-size:12.5px;color:#5b6272;margin-top:3px;">Hybrid (QLD/XLE), Daily with 2-day confirmation &middot; latest session: <b>{rec['date']}</b></div>
+    <div style="font-size:12.5px;color:#5b6272;margin-top:3px;">{_variant_name()} &middot; latest session: <b>{rec['date']}</b></div>
   </div>{_stale_html(rec)}{change_banner}
   <div style="padding:20px 24px 4px;">
     {current_card}

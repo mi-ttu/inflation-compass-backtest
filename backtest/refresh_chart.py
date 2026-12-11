@@ -214,15 +214,19 @@ TRADED_REGIME_MAP = {
 
 
 def build_current_allocation() -> dict:
-    """The banner's daily card follows the 2-day-confirmed series, matching what
-    the emails recommend (see live_preview.py); the monthly card is unaffected."""
+    """The banner's daily card follows the series the emails recommend: the plain
+    Hybrid Daily signal, or its 2-day-confirmed variant when
+    live_preview.LIVE_CONFIRM_DAYS is 2. The monthly card is unaffected."""
+    from live_preview import LIVE_CONFIRM_DAYS  # lazy: live_preview imports this module
+    confirm2 = LIVE_CONFIRM_DAYS == 2
     monthly = load_series("hybrid_qld_goldilocks_xle_reflation_returns.csv")
-    daily = load_series("hybrid_qld_goldilocks_xle_reflation_daily_signal_confirm2_returns.csv")
+    daily = load_series("hybrid_qld_goldilocks_xle_reflation_daily_signal_confirm2_returns.csv" if confirm2
+                        else "hybrid_qld_goldilocks_xle_reflation_daily_signal_returns.csv")
     monthly_holding = monthly["traded_holding"].iloc[-1]
     daily_holding = daily["traded_holding"].iloc[-1]
     return {
         "asOf": max(monthly.index.max(), daily.index.max()).strftime("%Y-%m-%d"),
-        "dailyRule": "confirm2",
+        "dailyRule": "confirm2" if confirm2 else "none",
         "monthly": {"holding": monthly_holding, "regime": TRADED_REGIME_MAP[monthly_holding]},
         "daily": {"holding": daily_holding, "regime": TRADED_REGIME_MAP[daily_holding]},
     }
@@ -462,7 +466,7 @@ def build_signal_status(preview: dict) -> dict:
                         "pending": bool(rec["pending"])},
         "pendingText": notify._pending_text(rec),
         "staleText": notify._stale_text(rec),
-        "ruleNote": notify.RULE_NOTE,
+        "ruleNote": notify.rule_note(),
         "matrix": {
             "rows": [{"pattern": list(r["pattern"]), "inflationOn": bool(r["inflationOn"]),
                       "holding": r["holding"], "regime": r["regime"]} for r in rows],

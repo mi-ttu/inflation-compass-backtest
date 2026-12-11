@@ -33,10 +33,16 @@ from build_signals_extended import (  # noqa: E402
     load_growth, load_inflation_spliced, load_sector_basket_spliced, rolling_slope,
 )
 from refresh_chart import TRADED_REGIME_MAP  # noqa: E402
-from close_data import FINAL_AFTER, TICKERS as CLOSE_TICKERS  # noqa: E402
-# The same 2-day confirmation rule the dashboard's "Hybrid, Daily, 2-day
-# confirm" series is backtested with -- reused, not reimplemented.
-from simulate_hybrid_qld_goldilocks_xle_reflation_daily_signal_confirm2 import CONFIRM_DAYS, confirmed  # noqa: E402
+from close_data import TICKERS as CLOSE_TICKERS, final_after  # noqa: E402
+# The confirmation rule the dashboard's "Hybrid, Daily, 2-day confirm" series
+# is backtested with -- reused, not reimplemented.
+from simulate_hybrid_qld_goldilocks_xle_reflation_daily_signal_confirm2 import confirmed  # noqa: E402
+
+# Closes a new regime must hold before the recommended holding switches.
+# 1 = no confirmation: the plain Hybrid (QLD/XLE) Daily signal, live since
+# 2026-12-11 (the 2-day rule trailed it in live tracking). 2 = the 2-day rule
+# the emails used from October to December 2026.
+LIVE_CONFIRM_DAYS = 1
 
 DB_PATH = PROJECT_ROOT / "data" / "curated.duckdb"
 
@@ -75,9 +81,10 @@ def decide(growth_up: bool, breakeven_above: bool, breakeven_mom_up: bool, asset
 def build_preview() -> dict:
     now_et = pd.Timestamp.now(tz="America/New_York")
     today = pd.Timestamp(now_et.date())
-    # From FINAL_AFTER (4:05 PM ET) Yahoo's row for today is treated as the final
-    # close -- the after-close daily run waits for it to settle first (close_data.py).
-    session_over = now_et.time() >= FINAL_AFTER
+    # From final_after (4:05 PM ET, 1:05 PM on early-close days) Yahoo's row for
+    # today is treated as the final close -- the after-close daily run waits for
+    # it to settle first (close_data.py).
+    session_over = now_et.time() >= final_after(now_et.date())
 
     con = duckdb.connect(str(DB_PATH), read_only=True)
     growth = load_growth(con)
@@ -151,16 +158,16 @@ def build_preview() -> dict:
         }
 
     # Every session's raw regime (today's live-quote row included when the
-    # session is still open), then the 2-day confirmation rule over the whole
-    # chain -- it is path-dependent, so it has to start from the beginning,
-    # exactly as the backtest does.
+    # session is still open), then the confirmation rule (LIVE_CONFIRM_DAYS; a
+    # no-op at 1) over the whole chain -- it is path-dependent, so it has to
+    # start from the beginning, exactly as the backtest does.
     full = pd.concat([df, pd.DataFrame([live_row])], ignore_index=True) if live_row else df
     raw_decisions = [
         decide(r.growth_up, r.breakeven_above_target, r.breakeven_momentum_up, r.asset_momentum_up)
         for r in full.itertuples()
     ]
     raw_holdings = [d["holding"] for d in raw_decisions]
-    confirmed_holdings = confirmed(raw_holdings, CONFIRM_DAYS)
+    confirmed_holdings = confirmed(raw_holdings, LIVE_CONFIRM_DAYS)
 
     def decision_at(i: int) -> dict:
         d = dict(raw_decisions[i])  # growthUp / inflationOn are today's RAW signals
