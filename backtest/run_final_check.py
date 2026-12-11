@@ -15,7 +15,7 @@ warning if the closing prices never settled.
 Usage: python.exe backtest/run_final_check.py
 """
 import sys
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -25,7 +25,7 @@ import notify
 import refresh_chart
 import run_daily
 import status_store
-from close_data import ET, MARKET_CLOSE, wait_for_final_close
+from close_data import after_close, wait_for_final_close
 
 
 def main() -> None:
@@ -33,8 +33,8 @@ def main() -> None:
     if not run_daily.is_trading_day(today):
         print(f"[final_check] {today} is not an NYSE trading day -- nothing to do.")
         return
-    if datetime.now(ET).time() < MARKET_CLOSE:
-        print("[final_check] the market is still open (before 4 PM ET) -- the final close doesn't exist yet; exiting.")
+    if not after_close():
+        print("[final_check] the market is still open -- the final close doesn't exist yet; exiting.")
         return
 
     data_final = wait_for_final_close(today, "[final_check]")
