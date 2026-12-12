@@ -39,6 +39,7 @@ HOLDING_LABELS = {
     "QLD": "QLD (2x Nasdaq-100)",
     "XLU": "XLU (Utilities)",
     "XLP+IEF_5050": "XLP + IEF (50/50)",
+    "CASH": "Cash (3-month T-bills)",
 }
 REGIME_LABELS = {
     "reflation": "Reflation",
@@ -51,6 +52,7 @@ HOLDING_COLOR_HEX = {
     "QLD": "#16a34a",
     "XLU": "#b91c1c",
     "XLP+IEF_5050": "#b45309",
+    "CASH": "#b45309",  # disinflation's color, like XLP+IEF before it
 }
 FONT_STACK = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 MONO_STACK = "'SFMono-Regular',Consolas,'Liberation Mono',monospace"
@@ -168,9 +170,15 @@ def rule_note() -> str:
             "the next session.")
 
 
+def _live_holdings() -> list[str]:
+    from live_preview import LIVE_HOLDINGS  # lazy, as in _confirm_days()
+    return LIVE_HOLDINGS
+
+
 def _variant_name() -> str:
     k = _confirm_days()
-    return f"Hybrid (QLD/XLE), Daily with {k}-day confirmation" if k > 1 else "Hybrid (QLD/XLE), Daily signal"
+    name = f"Hybrid (QLD/XLE), Daily with {k}-day confirmation" if k > 1 else "Hybrid (QLD/XLE), Daily signal"
+    return name + (", cash in disinflation" if "CASH" in _live_holdings() else "")
 
 
 def _rule_tag() -> str:
@@ -183,7 +191,7 @@ def _confirmed_note() -> str:
     return f"the new regime has now shown on {k} consecutive closes" if k > 1 else ""
 
 
-SHORT_LABELS = {"XLE": "XLE", "QLD": "QLD", "XLU": "XLU", "XLP+IEF_5050": "XLP+IEF"}
+SHORT_LABELS = {"XLE": "XLE", "QLD": "QLD", "XLU": "XLU", "XLP+IEF_5050": "XLP+IEF", "CASH": "Cash"}
 REGIME_SHORT = {**REGIME_LABELS, "disinflation": "Disinflation"}  # fits the matrix's narrow column on a phone
 
 
@@ -329,7 +337,7 @@ def _signals_html(charts: list[dict] | None, history) -> str:
     legend = "".join(
         f'<span style="display:inline-block;margin-right:12px;white-space:nowrap;"><span style="display:inline-block;width:10px;height:10px;'
         f'border-radius:2px;background:{HOLDING_COLOR_HEX[k]};opacity:.55;vertical-align:middle;margin-right:4px;"></span>{SHORT_LABELS[k]}</span>'
-        for k in ("XLE", "QLD", "XLU", "XLP+IEF_5050"))
+        for k in _live_holdings())
     blocks = ""
     for c in charts:
         badge_bg, badge_label = ("#059669", "True") if c["state"] else ("#c0392b", "False")

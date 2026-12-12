@@ -155,6 +155,18 @@ plain daily signal in live tracking (-13.1% vs -6.9% from 2026-10-01). The rule 
 the dashboard as the dashed "Hybrid, Daily, 2-day confirm" comparison series, and
 `live_preview.LIVE_CONFIRM_DAYS = 2` turns it back on for the emails.
 
+Since 2026-12-11 the deflation / disinflation regime holds **cash (3-month T-bills)**
+in place of Varadi's 50/50 XLP+IEF, in the emails and on the dashboard banner's Daily
+Signal (`live_preview.CASH_IN_DISINFLATION`; False restores 50/50). The user chose this
+for simplicity: the regime covers about 12% of days, roughly twice a year for about 15
+trading days each time. It is backtested as the dotted "Hybrid, Daily, cash in
+disinflation" series (`simulate_hybrid_qld_goldilocks_xle_reflation_daily_signal_cash.py`):
+cash earns FRED's DTB3 rate / 252 per day, a stand-in for a T-bill ETF or money market
+fund before fees. Over 1990-2026 it costs about 1.6 points of CAGR against 50/50
+(26.7% vs 28.3%), with a deeper worst drawdown (-49.9% vs -45.7%), because IEF rallied
+in crashes such as 2008 and 2020. The two have been about even since 2021. The Monthly
+Rebalance card and the Enhanced view keep 50/50 XLP+IEF.
+
 If FRED (the 5-year breakeven source) is down or delayed, both emails show a red **stale data
 warning** at the top: the breakeven's last publication date, how many trading sessions ago that
 was, and which signals are affected (Inflation level and momentum; Growth and Sector use live

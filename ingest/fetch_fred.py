@@ -34,7 +34,7 @@ import requests
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 RAW_DIR = PROJECT_ROOT / "data" / "raw" / "fred"
 
-SERIES_IDS = ["T5YIE", "CPIAUCSL", "EXPINF5YR", "DGS10", "DCOILWTICO"]  # DCOILWTICO: WTI crude spot, the pre-2006 proxy for USO
+SERIES_IDS = ["T5YIE", "CPIAUCSL", "EXPINF5YR", "DGS10", "DCOILWTICO", "DTB3"]  # DCOILWTICO: WTI crude spot, the pre-2006 proxy for USO; DTB3: 3-month T-bill, the cash return
 FRED_CSV_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}"
 USER_AGENT = {"User-Agent": "inflation-compass-backtest/1.0"}
 

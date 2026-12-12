@@ -49,7 +49,14 @@ DB_PATH = PROJECT_ROOT / "data" / "curated.duckdb"
 SECTORS = list(POSITIVE_BASKET) + list(NEGATIVE_BASKET)
 LIVE_TICKERS = ["^GSPC", *SECTORS]
 assert set(LIVE_TICKERS) == set(CLOSE_TICKERS), "close_data.TICKERS must match the signal's inputs"
-SUBSTITUTION = {"XLK": "QLD"}
+# Disinflation holds cash (3-month T-bills) instead of Varadi's 50/50 XLP+IEF
+# since 2026-12-11, the user's choice for simplicity -- backtested as
+# simulate_hybrid_qld_goldilocks_xle_reflation_daily_signal_cash.py. False
+# restores 50/50 XLP+IEF in the emails and the dashboard banner.
+CASH_IN_DISINFLATION = True
+SUBSTITUTION = {"XLK": "QLD", **({"XLP+IEF_5050": "CASH"} if CASH_IN_DISINFLATION else {})}
+# The four holdings the live signal can recommend, in regime order R/G/S/D.
+LIVE_HOLDINGS = ["XLE", "QLD", "XLU", SUBSTITUTION.get("XLP+IEF_5050", "XLP+IEF_5050")]
 HISTORY_DAYS = 63
 STALE_SESSIONS = 2
 

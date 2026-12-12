@@ -45,6 +45,7 @@ PIPELINE_STEPS = [
     ("backtest/simulate_hybrid_qld_goldilocks_xle_reflation.py", "backtest"),
     ("backtest/simulate_hybrid_qld_goldilocks_xle_reflation_daily_signal.py", "backtest"),
     ("backtest/simulate_hybrid_qld_goldilocks_xle_reflation_daily_signal_confirm2.py", "backtest"),
+    ("backtest/simulate_hybrid_qld_goldilocks_xle_reflation_daily_signal_cash.py", "backtest"),
     ("transform/build_signals_enhanced.py", "transform"),
     ("backtest/simulate_enhanced_levered_monthly.py", "backtest"),
     ("backtest/simulate_enhanced_levered_daily_signal.py", "backtest"),
@@ -92,10 +93,12 @@ def build_daily_blob() -> dict:
     hybrid_qld_xle = load_series("hybrid_qld_goldilocks_xle_reflation_returns.csv")
     hybrid_qld_xle_daily = load_series("hybrid_qld_goldilocks_xle_reflation_daily_signal_returns.csv")
     hybrid_confirm2 = load_series("hybrid_qld_goldilocks_xle_reflation_daily_signal_confirm2_returns.csv")
+    hybrid_cash = load_series("hybrid_qld_goldilocks_xle_reflation_daily_signal_cash_returns.csv")
 
     dates = sorted(
         set(levered.index) & set(levered_daily.index) & set(unlevered.index)
         & set(hybrid_qld_xle.index) & set(hybrid_qld_xle_daily.index) & set(hybrid_confirm2.index)
+        & set(hybrid_cash.index)
     )
     date_strs = [d.strftime("%Y-%m-%d") for d in dates]
 
@@ -110,6 +113,10 @@ def build_daily_blob() -> dict:
         # Tested variant (2-day regime confirmation), Original mode only -- see
         # simulate_hybrid_qld_goldilocks_xle_reflation_daily_signal_confirm2.py.
         "hybrid_qld_xle_daily_c2": [round(float(hybrid_confirm2.loc[d, "model_return"]), 4) for d in dates],
+        # Cash (3-month T-bills) in disinflation, the live variant since
+        # 2026-12-11, Original mode only -- see
+        # simulate_hybrid_qld_goldilocks_xle_reflation_daily_signal_cash.py.
+        "hybrid_qld_xle_daily_cash": [round(float(hybrid_cash.loc[d, "model_return"]), 6) for d in dates],
     }
 
 
@@ -210,23 +217,27 @@ TRADED_REGIME_MAP = {
     "XLE": "reflation",
     "XLU": "stagflation",
     "XLP+IEF_5050": "disinflation",
+    "CASH": "disinflation",  # live disinflation holding since 2026-12-11 (live_preview.CASH_IN_DISINFLATION)
 }
 
 
 def build_current_allocation() -> dict:
     """The banner's daily card follows the series the emails recommend: the plain
-    Hybrid Daily signal, or its 2-day-confirmed variant when
-    live_preview.LIVE_CONFIRM_DAYS is 2. The monthly card is unaffected."""
-    from live_preview import LIVE_CONFIRM_DAYS  # lazy: live_preview imports this module
+    Hybrid Daily signal with cash in disinflation (live_preview.CASH_IN_DISINFLATION),
+    or its 2-day-confirmed variant when live_preview.LIVE_CONFIRM_DAYS is 2. The
+    monthly card is unaffected."""
+    from live_preview import CASH_IN_DISINFLATION, LIVE_CONFIRM_DAYS  # lazy: live_preview imports this module
     confirm2 = LIVE_CONFIRM_DAYS == 2
     monthly = load_series("hybrid_qld_goldilocks_xle_reflation_returns.csv")
     daily = load_series("hybrid_qld_goldilocks_xle_reflation_daily_signal_confirm2_returns.csv" if confirm2
+                        else "hybrid_qld_goldilocks_xle_reflation_daily_signal_cash_returns.csv" if CASH_IN_DISINFLATION
                         else "hybrid_qld_goldilocks_xle_reflation_daily_signal_returns.csv")
     monthly_holding = monthly["traded_holding"].iloc[-1]
     daily_holding = daily["traded_holding"].iloc[-1]
     return {
         "asOf": max(monthly.index.max(), daily.index.max()).strftime("%Y-%m-%d"),
         "dailyRule": "confirm2" if confirm2 else "none",
+        "disinflationCash": bool(CASH_IN_DISINFLATION and not confirm2),
         "monthly": {"holding": monthly_holding, "regime": TRADED_REGIME_MAP[monthly_holding]},
         "daily": {"holding": daily_holding, "regime": TRADED_REGIME_MAP[daily_holding]},
     }
@@ -245,7 +256,7 @@ def build_current_allocation_enhanced() -> dict:
     }
 
 
-TRADED_REGIME_CODE = {"QLD": "G", "XLE": "R", "XLU": "S", "XLP+IEF_5050": "D"}
+TRADED_REGIME_CODE = {"QLD": "G", "XLE": "R", "XLU": "S", "XLP+IEF_5050": "D", "CASH": "D"}
 
 
 def canonical_doy(month: int, day: int) -> int:
@@ -420,11 +431,12 @@ def replace_const(text: str, const_name: str, payload: dict) -> str:
 
 def build_live_tracking() -> dict:
     """Live-vs-backtest bands for the rules actually traded (Original signals):
-    Hybrid Daily, its 2-day confirmation variant, and the S&P 500."""
+    Hybrid Daily, its cash-in-disinflation and 2-day confirmation variants, and the S&P 500."""
     daily = load_series("hybrid_qld_goldilocks_xle_reflation_daily_signal_returns.csv")
+    cash = load_series("hybrid_qld_goldilocks_xle_reflation_daily_signal_cash_returns.csv")
     confirm2 = load_series("hybrid_qld_goldilocks_xle_reflation_daily_signal_confirm2_returns.csv")
-    return live_tracking.build({"hybrid_daily": daily["model_return"], "hybrid_daily_c2": confirm2["model_return"],
-                                "spy": daily["spy_return"]})
+    return live_tracking.build({"hybrid_daily": daily["model_return"], "hybrid_daily_cash": cash["model_return"],
+                                "hybrid_daily_c2": confirm2["model_return"], "spy": daily["spy_return"]})
 
 
 def patch_chart(
