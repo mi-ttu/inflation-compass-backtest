@@ -37,6 +37,7 @@ from close_data import TICKERS as CLOSE_TICKERS, final_after  # noqa: E402
 # The confirmation rule the dashboard's "Hybrid, Daily, 2-day confirm" series
 # is backtested with -- reused, not reimplemented.
 from simulate_hybrid_qld_goldilocks_xle_reflation_daily_signal_confirm2 import confirmed  # noqa: E402
+from simulate_hybrid_qld_goldilocks_xle_reflation_daily_signal_cash_band2 import GROWTH_BAND, banded_growth  # noqa: E402
 
 # Closes a new regime must hold before the recommended holding switches.
 # 1 = no confirmation: the plain Hybrid (QLD/XLE) Daily signal, live since
@@ -57,6 +58,13 @@ CASH_IN_DISINFLATION = True
 SUBSTITUTION = {"XLK": "QLD", **({"XLP+IEF_5050": "CASH"} if CASH_IN_DISINFLATION else {})}
 # The four holdings the live signal can recommend, in regime order R/G/S/D.
 LIVE_HOLDINGS = ["XLE", "QLD", "XLU", SUBSTITUTION.get("XLP+IEF_5050", "XLP+IEF_5050")]
+# Tolerance band on the growth signal: it turns on only above the 200-day
+# average by this fraction, off only below it by the same, and otherwise keeps
+# its last state. Live since 2026-12-30, the user's choice to cut whipsaw --
+# backtested as simulate_..._daily_signal_cash_band2.py. 0 = plain comparison.
+LIVE_GROWTH_BAND = GROWTH_BAND
+if LIVE_GROWTH_BAND and (LIVE_GROWTH_BAND != GROWTH_BAND or LIVE_CONFIRM_DAYS != 1 or not CASH_IN_DISINFLATION):
+    raise RuntimeError("The growth band is only backtested at GROWTH_BAND with LIVE_CONFIRM_DAYS = 1 and cash in disinflation")
 HISTORY_DAYS = 63
 STALE_SESSIONS = 2
 
@@ -85,8 +93,9 @@ def decide(growth_up: bool, breakeven_above: bool, breakeven_mom_up: bool, asset
     return {"holding": holding, "regime": TRADED_REGIME_MAP[holding], "growthUp": bool(growth_up), "inflationOn": bool(inflation_on)}
 
 
-def build_preview() -> dict:
-    now_et = pd.Timestamp.now(tz="America/New_York")
+def build_preview(now_et: pd.Timestamp | None = None) -> dict:
+    """now_et: override the clock (New York time), e.g. to rebuild a past close's status."""
+    now_et = now_et or pd.Timestamp.now(tz="America/New_York")
     today = pd.Timestamp(now_et.date())
     # From final_after (4:05 PM ET, 1:05 PM on early-close days) Yahoo's row for
     # today is treated as the final close -- the after-close daily run waits for
@@ -169,6 +178,9 @@ def build_preview() -> dict:
     # no-op at 1) over the whole chain -- it is path-dependent, so it has to
     # start from the beginning, exactly as the backtest does.
     full = pd.concat([df, pd.DataFrame([live_row])], ignore_index=True) if live_row else df
+    # The growth band is path-dependent too, so it also runs over the whole
+    # chain. From here on growth_up is the banded state the allocation uses.
+    full = full.assign(growth_up=banded_growth(full["spy_close"].to_numpy(float), full["spy_sma_200"].to_numpy(float), LIVE_GROWTH_BAND))
     raw_decisions = [
         decide(r.growth_up, r.breakeven_above_target, r.breakeven_momentum_up, r.asset_momentum_up)
         for r in full.itertuples()
@@ -177,7 +189,7 @@ def build_preview() -> dict:
     confirmed_holdings = confirmed(raw_holdings, LIVE_CONFIRM_DAYS)
 
     def decision_at(i: int) -> dict:
-        d = dict(raw_decisions[i])  # growthUp / inflationOn are today's RAW signals
+        d = dict(raw_decisions[i])  # growthUp (banded) / inflationOn before the confirmation rule
         d["holding"] = confirmed_holdings[i]
         d["regime"] = TRADED_REGIME_MAP[d["holding"]]
         d["rawHolding"] = raw_holdings[i]
@@ -200,6 +212,7 @@ def build_preview() -> dict:
     preview["inputs"] = {
         "spx": spx,
         "sma200": float(sma),
+        "growthBand": LIVE_GROWTH_BAND,
         "breakeven": float(last["inflation_level"]),
         "breakevenTarget": BREAKEVEN_TARGET,
         "inflationAsOf": str(inflation_as_of)[:10],

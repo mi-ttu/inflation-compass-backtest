@@ -109,10 +109,15 @@ def _describe(info: dict) -> str:
 
 def _signal_inputs_text(preview_info: dict) -> str:
     i = preview_info["inputs"]
-    growth = "above" if preview_info["growthUp"] else "below"
+    side = "above" if i["spx"] > i["sma200"] else "below"
+    band = i.get("growthBand") or 0
+    growth = "ON" if preview_info["growthUp"] else "OFF"
+    band_note = (f"; the +/-{band:.0%} band turns it on above {i['sma200'] * (1 + band):,.2f} "
+                 f"and off below {i['sma200'] * (1 - band):,.2f}") if band else ""
     inflation = "ON" if preview_info["inflationOn"] else "OFF"
     return (
-        f"S&P 500 {i['spx']:,.2f} is {growth} its 200-day average ({i['sma200']:,.2f}); "
+        f"S&P 500 {i['spx']:,.2f} is {abs(i['spx'] / i['sma200'] - 1):.1%} {side} its 200-day average ({i['sma200']:,.2f}), "
+        f"growth signal {growth}{band_note}. "
         f"5y breakeven {i['breakeven']:.2f}% (target {i['breakevenTarget']:.1f}%, as of {i['inflationAsOf']}); "
         f"inflation signal {inflation}."
     )
@@ -160,6 +165,20 @@ def _confirm_days() -> int:
     return LIVE_CONFIRM_DAYS
 
 
+def _growth_band() -> float:
+    from live_preview import LIVE_GROWTH_BAND  # lazy, as in _confirm_days()
+    return LIVE_GROWTH_BAND
+
+
+def growth_question() -> str:
+    """The growth signal as a yes/no question, band included (plain text)."""
+    b = _growth_band()
+    if not b:
+        return "is the S&P 500 above its 200-day average?"
+    return (f"is the S&P 500 above its 200-day average? It turns True only on a close more than {b:.0%} above, "
+            f"False only on a close more than {b:.0%} below, and in between keeps its last state.")
+
+
 def rule_note() -> str:
     """How the recommended allocation follows the signal (live_preview.LIVE_CONFIRM_DAYS)."""
     k = _confirm_days()
@@ -178,7 +197,8 @@ def _live_holdings() -> list[str]:
 def _variant_name() -> str:
     k = _confirm_days()
     name = f"Hybrid (QLD/XLE), Daily with {k}-day confirmation" if k > 1 else "Hybrid (QLD/XLE), Daily signal"
-    return name + (", cash in disinflation" if "CASH" in _live_holdings() else "")
+    band = _growth_band()
+    return name + (f", {band:.0%} growth band" if band else "") + (", cash in disinflation" if "CASH" in _live_holdings() else "")
 
 
 def _rule_tag() -> str:
@@ -258,7 +278,7 @@ def _matrix_text(history) -> list[str]:
         return []
     tf = lambda v: "-    " if v is None else ("True " if v else "False")  # noqa: E731
     out = ["", "Decision matrix -- four yes/no questions decide the allocation:",
-           "  Growth:   is the S&P 500 above its 200-day average?",
+           "  Growth:   " + growth_question(),
            "  Level:    is the 5-year breakeven inflation rate above 2.0%?",
            "  Momentum: is that breakeven higher than it was 60 trading days ago?",
            "  Sector:   are cyclical sectors beating defensive ones over the last 60 days?",
@@ -308,7 +328,7 @@ def _matrix_html(history) -> str:
   <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#5b6272;font-family:{FONT_STACK};">Decision matrix</div>
   <div style="font-size:11.5px;color:#5b6272;margin:3px 0 8px;line-height:1.6;font-family:{FONT_STACK};">
     Four yes/no questions (charted below) decide the allocation:<br>
-    <b>Growth</b> &mdash; is the S&amp;P 500 above its 200-day average?<br>
+    <b>Growth</b> &mdash; {growth_question().replace("&", "&amp;")}<br>
     <b>Level</b> &mdash; is the 5-year breakeven inflation rate above 2.0%?<br>
     <b>Momentum</b> &mdash; is that breakeven higher than it was 60 trading days ago?<br>
     <b>Sector</b> &mdash; are cyclical sectors beating defensive ones over the last 60 days?<br>
@@ -354,7 +374,7 @@ def _signals_html(charts: list[dict] | None, history) -> str:
 <div style="padding:4px 24px 4px;">
   <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#5b6272;font-family:{FONT_STACK};">Signal status</div>
   <div style="font-size:11.5px;color:#5b6272;margin:3px 0 12px;line-height:1.55;font-family:{FONT_STACK};">
-    {first} to {last}. Black line = the input; magenta = its threshold or reference. Inflation signal = level AND
+    {first} to {last}. Black line = the input; magenta = its threshold or reference{"; dashed = the growth band" if _growth_band() else ""}. Inflation signal = level AND
     (momentum OR sector momentum); growth and inflation together pick the regime. Background = holding decided that day: {legend}
   </div>{blocks}
 </div>"""

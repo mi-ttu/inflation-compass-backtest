@@ -3,7 +3,7 @@ MaxAlpha backtest project's: each input signal over the last ~3 months
 against its threshold (or reference line), with the background shaded by the
 holding decided that day. Four inputs drive the regime:
 
-  Growth             S&P 500 vs its 200-day average
+  Growth             S&P 500 vs its 200-day average, with the live tolerance band
   Inflation level    5-year breakeven vs the 2.0% target
   Inflation momentum 5-year breakeven vs its value 60 trading days earlier
   Sector momentum    cyclicals-vs-defensives ratio's 60-day trend slope
@@ -52,6 +52,9 @@ def _trend(ratio: np.ndarray) -> np.ndarray:
 def _specs(hist: pd.DataFrame, inflation_as_of: str) -> list[dict]:
     last = hist.iloc[-1]
     spx, sma = float(last["spy_close"]), float(last["spy_sma_200"])
+    from live_preview import LIVE_GROWTH_BAND as band  # lazy: live_preview -> refresh_chart -> here
+    sma_line = hist["spy_sma_200"].to_numpy(float)
+    band_text = f"; on above {sma * (1 + band):,.0f}, off below {sma * (1 - band):,.0f}" if band else ""
     be, lag = float(last["inflation_level"]), float(last["breakeven_lagged"])
     target = float(bse.BREAKEVEN_TARGET)
     ratio = hist["sector_basket_ratio"].to_numpy(float)
@@ -60,9 +63,10 @@ def _specs(hist: pd.DataFrame, inflation_as_of: str) -> list[dict]:
     slope_pct = float(np.polyfit(np.arange(WINDOW), ratio[-WINDOW:], 1)[0] / ratio[-WINDOW:].mean() * 100.0)
     rel = lambda a, b: ">" if a > b else "<"  # noqa: E731
     return [
-        dict(key="growth", title=f"Growth: S&P 500 above its {bse.SMA_WINDOW}-day average", state=bool(last["growth_up"]),
-             y=hist["spy_close"].to_numpy(float), ref=hist["spy_sma_200"].to_numpy(float), kind="int", fmt=lambda v: f"{v:,.0f}",
-             text=f"S&P 500 {spx:,.2f} {rel(spx, sma)} {bse.SMA_WINDOW}-day average {sma:,.2f} ({spx / sma - 1:+.1%})"),
+        dict(key="growth", title=f"Growth: S&P 500 above its {bse.SMA_WINDOW}-day average" + (f" (±{band:.0%} band)" if band else ""), state=bool(last["growth_up"]),
+             y=hist["spy_close"].to_numpy(float), ref=sma_line,
+             bands=[sma_line * (1 + band), sma_line * (1 - band)] if band else [], kind="int", fmt=lambda v: f"{v:,.0f}",
+             text=f"S&P 500 {spx:,.2f} {rel(spx, sma)} {bse.SMA_WINDOW}-day average {sma:,.2f} ({spx / sma - 1:+.1%}){band_text}"),
         dict(key="level", title=f"Inflation level: 5-year breakeven above {target:.1f}%", state=bool(last["breakeven_above_target"]),
              y=hist["inflation_level"].to_numpy(float), ref=np.full(len(hist), target), kind="pct2", fmt=lambda v: f"{v:.2f}%",
              text=f"5y breakeven {be:.2f}% {rel(be, target)} {target:.2f}% target (latest published value, {inflation_as_of})"),
@@ -87,11 +91,14 @@ def _chart_png(spec: dict, hist: pd.DataFrame, holding_colors: dict) -> bytes:
         if i == n or holdings[i] != holdings[start]:
             ax.axvspan(start - 0.5, i - 0.5, color=holding_colors.get(holdings[start], "#999999"), alpha=0.16, lw=0)
             start = i
+    bands = spec.get("bands", [])
+    for b in bands:
+        ax.plot(x, b, color=REF, lw=1.0, ls=(0, (4, 3)), alpha=0.75)
     ax.plot(x, ref, color=REF, lw=1.8)
     ax.plot(x, y, color=LINE, lw=1.7)
     ax.plot([x[-1]], [y[-1]], "o", color=LINE, ms=4.5)
 
-    values = np.concatenate([y, ref[np.isfinite(ref)]])
+    values = np.concatenate([y, ref[np.isfinite(ref)], *bands])
     pad = (values.max() - values.min()) * 0.12 or abs(values.max()) * 0.05 or 1.0
     ax.set_ylim(values.min() - pad, values.max() + pad)
     ax.set_xlim(-0.5, n - 0.5)
@@ -133,7 +140,7 @@ def chart_payload(history: pd.DataFrame, inflation_as_of: str) -> dict:
         "holdings": hist["holding"].tolist(),
         "charts": [
             {"key": s["key"], "title": s["title"], "state": s["state"], "text": s["text"], "kind": s["kind"],
-             "y": _clean(s["y"]), "ref": _clean(s["ref"])}
+             "y": _clean(s["y"]), "ref": _clean(s["ref"]), "bands": [_clean(b) for b in s.get("bands", [])]}
             for s in _specs(hist, inflation_as_of)
         ],
     }

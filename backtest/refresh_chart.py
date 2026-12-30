@@ -46,6 +46,7 @@ PIPELINE_STEPS = [
     ("backtest/simulate_hybrid_qld_goldilocks_xle_reflation_daily_signal.py", "backtest"),
     ("backtest/simulate_hybrid_qld_goldilocks_xle_reflation_daily_signal_confirm2.py", "backtest"),
     ("backtest/simulate_hybrid_qld_goldilocks_xle_reflation_daily_signal_cash.py", "backtest"),
+    ("backtest/simulate_hybrid_qld_goldilocks_xle_reflation_daily_signal_cash_band2.py", "backtest"),
     ("transform/build_signals_enhanced.py", "transform"),
     ("backtest/simulate_enhanced_levered_monthly.py", "backtest"),
     ("backtest/simulate_enhanced_levered_daily_signal.py", "backtest"),
@@ -61,6 +62,7 @@ REGIME_MAP = {
     "XLP+IEF_5050": "disinflation",
 }
 REPORT_START = "1990-01-01"
+BAND_CSV = "hybrid_qld_goldilocks_xle_reflation_daily_signal_cash_band2_returns.csv"
 
 
 def run_pipeline() -> None:
@@ -94,11 +96,12 @@ def build_daily_blob() -> dict:
     hybrid_qld_xle_daily = load_series("hybrid_qld_goldilocks_xle_reflation_daily_signal_returns.csv")
     hybrid_confirm2 = load_series("hybrid_qld_goldilocks_xle_reflation_daily_signal_confirm2_returns.csv")
     hybrid_cash = load_series("hybrid_qld_goldilocks_xle_reflation_daily_signal_cash_returns.csv")
+    hybrid_band = load_series(BAND_CSV)
 
     dates = sorted(
         set(levered.index) & set(levered_daily.index) & set(unlevered.index)
         & set(hybrid_qld_xle.index) & set(hybrid_qld_xle_daily.index) & set(hybrid_confirm2.index)
-        & set(hybrid_cash.index)
+        & set(hybrid_cash.index) & set(hybrid_band.index)
     )
     date_strs = [d.strftime("%Y-%m-%d") for d in dates]
 
@@ -113,10 +116,13 @@ def build_daily_blob() -> dict:
         # Tested variant (2-day regime confirmation), Original mode only -- see
         # simulate_hybrid_qld_goldilocks_xle_reflation_daily_signal_confirm2.py.
         "hybrid_qld_xle_daily_c2": [round(float(hybrid_confirm2.loc[d, "model_return"]), 4) for d in dates],
-        # Cash (3-month T-bills) in disinflation, the live variant since
-        # 2026-12-11, Original mode only -- see
+        # Cash (3-month T-bills) in disinflation, the live variant from
+        # 2026-12-11 to 2026-12-29, Original mode only -- see
         # simulate_hybrid_qld_goldilocks_xle_reflation_daily_signal_cash.py.
         "hybrid_qld_xle_daily_cash": [round(float(hybrid_cash.loc[d, "model_return"]), 6) for d in dates],
+        # The same plus a +/-2% growth band, the live variant since 2026-12-30 --
+        # see simulate_hybrid_qld_goldilocks_xle_reflation_daily_signal_cash_band2.py.
+        "hybrid_qld_xle_daily_band": [round(float(hybrid_band.loc[d, "model_return"]), 6) for d in dates],
     }
 
 
@@ -223,13 +229,15 @@ TRADED_REGIME_MAP = {
 
 def build_current_allocation() -> dict:
     """The banner's daily card follows the series the emails recommend: the plain
-    Hybrid Daily signal with cash in disinflation (live_preview.CASH_IN_DISINFLATION),
+    Hybrid Daily signal with cash in disinflation (live_preview.CASH_IN_DISINFLATION)
+    and a growth band (live_preview.LIVE_GROWTH_BAND),
     or its 2-day-confirmed variant when live_preview.LIVE_CONFIRM_DAYS is 2. The
     monthly card is unaffected."""
-    from live_preview import CASH_IN_DISINFLATION, LIVE_CONFIRM_DAYS  # lazy: live_preview imports this module
+    from live_preview import CASH_IN_DISINFLATION, LIVE_CONFIRM_DAYS, LIVE_GROWTH_BAND  # lazy: live_preview imports this module
     confirm2 = LIVE_CONFIRM_DAYS == 2
     monthly = load_series("hybrid_qld_goldilocks_xle_reflation_returns.csv")
     daily = load_series("hybrid_qld_goldilocks_xle_reflation_daily_signal_confirm2_returns.csv" if confirm2
+                        else BAND_CSV if LIVE_GROWTH_BAND
                         else "hybrid_qld_goldilocks_xle_reflation_daily_signal_cash_returns.csv" if CASH_IN_DISINFLATION
                         else "hybrid_qld_goldilocks_xle_reflation_daily_signal_returns.csv")
     monthly_holding = monthly["traded_holding"].iloc[-1]
@@ -237,6 +245,7 @@ def build_current_allocation() -> dict:
     return {
         "asOf": max(monthly.index.max(), daily.index.max()).strftime("%Y-%m-%d"),
         "dailyRule": "confirm2" if confirm2 else "none",
+        "growthBand": 0 if confirm2 else LIVE_GROWTH_BAND,
         "disinflationCash": bool(CASH_IN_DISINFLATION and not confirm2),
         "monthly": {"holding": monthly_holding, "regime": TRADED_REGIME_MAP[monthly_holding]},
         "daily": {"holding": daily_holding, "regime": TRADED_REGIME_MAP[daily_holding]},
@@ -431,11 +440,12 @@ def replace_const(text: str, const_name: str, payload: dict) -> str:
 
 def build_live_tracking() -> dict:
     """Live-vs-backtest bands for the rules actually traded (Original signals):
-    Hybrid Daily, its cash-in-disinflation and 2-day confirmation variants, and the S&P 500."""
+    Hybrid Daily, its growth-band (live), cash-in-disinflation and 2-day confirmation variants, and the S&P 500."""
     daily = load_series("hybrid_qld_goldilocks_xle_reflation_daily_signal_returns.csv")
     cash = load_series("hybrid_qld_goldilocks_xle_reflation_daily_signal_cash_returns.csv")
     confirm2 = load_series("hybrid_qld_goldilocks_xle_reflation_daily_signal_confirm2_returns.csv")
-    return live_tracking.build({"hybrid_daily": daily["model_return"], "hybrid_daily_cash": cash["model_return"],
+    band = load_series(BAND_CSV)
+    return live_tracking.build({"hybrid_daily_band": band["model_return"], "hybrid_daily": daily["model_return"], "hybrid_daily_cash": cash["model_return"],
                                 "hybrid_daily_c2": confirm2["model_return"], "spy": daily["spy_return"]})
 
 
@@ -479,6 +489,7 @@ def build_signal_status(preview: dict) -> dict:
         "pendingText": notify._pending_text(rec),
         "staleText": notify._stale_text(rec),
         "ruleNote": notify.rule_note(),
+        "growthQuestion": notify.growth_question(),
         "matrix": {
             "rows": [{"pattern": list(r["pattern"]), "inflationOn": bool(r["inflationOn"]),
                       "holding": r["holding"], "regime": r["regime"]} for r in rows],

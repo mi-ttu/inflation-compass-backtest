@@ -167,6 +167,19 @@ fund before fees. Over 1990-2026 it costs about 1.6 points of CAGR against 50/50
 in crashes such as 2008 and 2020. The two have been about even since 2021. The Monthly
 Rebalance card and the Enhanced view keep 50/50 XLP+IEF.
 
+Since 2026-12-30 the live growth signal has a **+/-2% tolerance band**
+(`live_preview.LIVE_GROWTH_BAND`; 0 restores the plain comparison): it turns on only
+when the S&P 500 closes more than 2% above its 200-day average, off only when it closes
+more than 2% below, and otherwise keeps its last state. The user made it the default to
+cut whipsaw trades around the average. It applies to the emails, the dashboard banner's
+Daily Signal and signal panel, and the Unified Portfolio dashboard's IC line, and is
+backtested (with cash in disinflation) as the "Hybrid, Daily, 2% growth band + cash" series
+(`simulate_hybrid_qld_goldilocks_xle_reflation_daily_signal_cash_band2.py`). Widths were
+compared in `backtest/hysteresis_test.py`: the dependable gain is about 40% fewer trades;
+CAGR differences between nearby widths are mostly noise. The state is path-dependent, so
+it is always computed from the start of the history. The Monthly Rebalance, the Enhanced
+view and the daily returns calendar keep the plain comparison.
+
 If FRED (the 5-year breakeven source) is down or delayed, both emails show a red **stale data
 warning** at the top: the breakeven's last publication date, how many trading sessions ago that
 was, and which signals are affected (Inflation level and momentum; Growth and Sector use live
@@ -194,7 +207,7 @@ Both emails (the daily status and the optional final-close alert) also embed fou
 **signal charts** as inline images, in the style of the MaxAlpha project's
 emails: the last ~3 months of each input against its threshold, with the
 background shaded by the holding decided that day, and a True/False badge -
-Growth (S&P 500 vs its 200-day average), Inflation level (5y breakeven vs
+Growth (S&P 500 vs its 200-day average, band edges dashed), Inflation level (5y breakeven vs
 2.0%), Inflation momentum (breakeven vs 60 trading days earlier) and Sector
 momentum (cyclicals/defensives 60-day trend). Rendered with matplotlib
 (`backtest/signal_charts.py`); if matplotlib is unavailable the email is
