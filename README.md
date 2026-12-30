@@ -177,8 +177,9 @@ backtested (with cash in disinflation) as the "Hybrid, Daily, 2% growth band + c
 (`simulate_hybrid_qld_goldilocks_xle_reflation_daily_signal_cash_band2.py`). Widths were
 compared in `backtest/hysteresis_test.py`: the dependable gain is about 40% fewer trades;
 CAGR differences between nearby widths are mostly noise. The state is path-dependent, so
-it is always computed from the start of the history. The Monthly Rebalance, the Enhanced
-view and the daily returns calendar keep the plain comparison.
+it is always computed from the start of the history. The daily returns calendar and
+the growth chart's regime shading follow it too. The Monthly Rebalance and the Enhanced
+view keep the plain comparison.
 
 If FRED (the 5-year breakeven source) is down or delayed, both emails show a red **stale data
 warning** at the top: the breakeven's last publication date, how many trading sessions ago that

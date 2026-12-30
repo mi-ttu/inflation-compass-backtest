@@ -227,6 +227,18 @@ TRADED_REGIME_MAP = {
 }
 
 
+def live_daily_csv() -> str:
+    """The daily series the emails, the banner and the returns calendar follow."""
+    from live_preview import CASH_IN_DISINFLATION, LIVE_CONFIRM_DAYS, LIVE_GROWTH_BAND  # lazy: live_preview imports this module
+    if LIVE_CONFIRM_DAYS == 2:
+        return "hybrid_qld_goldilocks_xle_reflation_daily_signal_confirm2_returns.csv"
+    if LIVE_GROWTH_BAND:
+        return BAND_CSV
+    if CASH_IN_DISINFLATION:
+        return "hybrid_qld_goldilocks_xle_reflation_daily_signal_cash_returns.csv"
+    return "hybrid_qld_goldilocks_xle_reflation_daily_signal_returns.csv"
+
+
 def build_current_allocation() -> dict:
     """The banner's daily card follows the series the emails recommend: the plain
     Hybrid Daily signal with cash in disinflation (live_preview.CASH_IN_DISINFLATION)
@@ -236,10 +248,7 @@ def build_current_allocation() -> dict:
     from live_preview import CASH_IN_DISINFLATION, LIVE_CONFIRM_DAYS, LIVE_GROWTH_BAND  # lazy: live_preview imports this module
     confirm2 = LIVE_CONFIRM_DAYS == 2
     monthly = load_series("hybrid_qld_goldilocks_xle_reflation_returns.csv")
-    daily = load_series("hybrid_qld_goldilocks_xle_reflation_daily_signal_confirm2_returns.csv" if confirm2
-                        else BAND_CSV if LIVE_GROWTH_BAND
-                        else "hybrid_qld_goldilocks_xle_reflation_daily_signal_cash_returns.csv" if CASH_IN_DISINFLATION
-                        else "hybrid_qld_goldilocks_xle_reflation_daily_signal_returns.csv")
+    daily = load_series(live_daily_csv())
     monthly_holding = monthly["traded_holding"].iloc[-1]
     daily_holding = daily["traded_holding"].iloc[-1]
     return {
@@ -286,9 +295,10 @@ def build_daily_calendar_table() -> dict:
     Each grid cell stores an index into `runs` rather than repeating the
     run's start/end/return per day, both for a smaller payload and so every
     cell in one block shares exactly one tooltip describing the whole
-    holding period.
+    holding period. Follows the live variant (growth band + cash in
+    disinflation), like the banner; these runs also shade the growth chart.
     """
-    df = load_series("hybrid_qld_goldilocks_xle_reflation_daily_signal_returns.csv")
+    df = load_series(live_daily_csv())
     df["run_id"] = (df["traded_holding"] != df["traded_holding"].shift()).cumsum()
 
     runs = []
